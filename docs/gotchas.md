@@ -32,3 +32,29 @@ Git's autocrlf can leave CRLF in mvnw, which fails in Alpine with
 Docker Compose's depends_on only waits for container *start*, not
 application *ready*. First curl after `up` may hit 503. Either retry,
 or add a healthcheck with condition: service_healthy.
+## Week 2 — JWT Edge Authentication & Test Setup Gotchas
+
+### 1. HTTP 500 Internal Server Error After Passing JWT Validation (Upstream Service Not Running)
+- **Symptom:** Calling `http://localhost:8080/api/orders/abc-123` with a valid Bearer token returned `500 Internal Server Error` instead of `401` or `200`, while `Test-NetConnection -ComputerName localhost -Port 8081` reported `TcpTestSucceeded : False`.
+- **Root Cause:** Spring Security validated the JWT successfully, so the request reached Spring Cloud Gateway's routing layer, which attempted to proxy to `http://localhost:8081` while `order-stub` was stopped (`docker compose ps` showed only `keycloak` running).
+- **Fix:** Started the upstream stub container (`docker compose up -d order-stub`).
+
+### 2. HTTP 500 Persisted Because `order-stub` Port `8081` Was Not Published to Windows Host
+- **Symptom:** Even after starting `order-stub`, calling the gateway JAR running directly on Windows (`localhost:8080`) still returned `500 Internal Server Error`. `docker compose ps` showed `order-stub` listening on `8081/tcp` internally with no host port mapping (`0.0.0.0:8081->8081/tcp`), and `docker-compose.yml` configured `gateway` to use Docker DNS (`ORDER_STUB_URI: http://order-stub:8081`).
+- **Root Cause:** A host-side `java -jar` process cannot resolve Docker internal hostnames (`order-stub`) or reach unmapped container ports (`8081/tcp`).
+- **Fix:** Stopped the host-side `java -jar` process on port `8080`, packaged the gateway JAR (`.\mvnw -pl gateway -am -DskipTests package`), and ran `gateway` inside Docker Compose (`docker compose up -d --build gateway order-stub inventory-stub keycloak`) so all services communicated over the shared Compose network.
+
+### 3. Compilation Error in `TestJwtSupport`: Unhandled `com.nimbusds.jose.JOSEException`
+- **Symptom:** `mvnw testCompile` failed with `unreported exception com.nimbusds.jose.JOSEException; must be caught or declared to be thrown` (on `new RSASSASigner(RSA_KEY)`, `RSA_KEY.toRSAPublicKey()` inside `TestJwtSupport.publicKey()`, and `jwt.sign(SIGNER)`).
+- **Root Cause:** Nimbus JOSE JWT declares checked `JOSEException` on key/signing operations, which caused a compile-time error when uncaught.
+- **Fix:** Wrapped `new RSASSASigner(RSA_KEY)`, `RSA_KEY.toRSAPublicKey()`, and `jwt.sign(SIGNER)` in `try/catch (JOSEException ex)` blocks in `TestJwtSupport.java`, rethrowing `IllegalStateException`.
+
+### 4. JUnit 5 `ParameterResolutionException` on `RoutingIT(WebTestClient client)`
+- **Symptom:** Running `RoutingIT` failed with `No ParameterResolver registered for parameter [org.springframework.test.web.reactive.server.WebTestClient client] in constructor [dev.kev.gateway.RoutingIT(...)]`.
+- **Root Cause:** JUnit 5 could not resolve `WebTestClient` through constructor parameter injection on `RoutingIT`.
+- **Fix:** Replaced constructor injection with field injection (`@Autowired WebTestClient client;`).
+
+### 5. `NoSuchBeanDefinitionException` for `WebTestClient` in Spring Boot 4
+- **Symptom:** After switching to `@Autowired WebTestClient client`, Spring failed to load the `ApplicationContext` with `No qualifying bean of type 'org.springframework.test.web.reactive.server.WebTestClient' available`.
+- **Root Cause:** Spring Boot 4 modularized test auto-configurations; `WebTestClient` auto-configuration requires the WebFlux test starter (`spring-boot-starter-webflux-test`) and `@AutoConfigureWebTestClient` on `@SpringBootTest` classes.
+- **Fix:** Added `spring-boot-starter-webflux-test` (`<scope>test</scope>`) to `gateway/pom.xml` and annotated `RoutingIT` with `@AutoConfigureWebTestClient` (`org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient`).

@@ -18,6 +18,11 @@ spring:
               uri: ${INVENTORY_STUB_URI:http://localhost:8082}
               predicates:
                 - Path=/api/inventory/**
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/gateway-dev/protocol/openid-connect/certs}
 
 management:
   endpoints:

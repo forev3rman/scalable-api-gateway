@@ -1,9 +1,14 @@
 package dev.kev.gateway;
 
+import dev.kev.gateway.support.TestJwtSupport;
+import dev.kev.gateway.support.TestSecurityConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -12,6 +17,8 @@ import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+@Import(TestSecurityConfig.class)
 class RoutingIT {
 
     // Static initializer: runs before Spring loads the context, so the port
@@ -25,11 +32,8 @@ class RoutingIT {
                             "{\"orderId\":\"abc-123\",\"status\":\"SHIPPED\",\"servedBy\":\"test-upstream\"}")))
             .bindNow();
 
-    private final WebTestClient client;
-
-    RoutingIT(WebTestClient client) {
-        this.client = client;
-    }
+    @Autowired
+    WebTestClient client;
 
     @AfterAll
     static void stopUpstream() {
@@ -45,6 +49,7 @@ class RoutingIT {
     @DisplayName("known route proxies to the upstream and returns its body")
     void knownRouteProxies() {
         client.get().uri("/api/orders/abc-123")
+                .headers(h -> h.setBearerAuth(TestJwtSupport.validToken()))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -56,6 +61,7 @@ class RoutingIT {
     @DisplayName("unknown path returns 404, not a gateway error")
     void unknownPathReturns404() {
         client.get().uri("/api/does-not-exist")
+                .headers(h -> h.setBearerAuth(TestJwtSupport.validToken()))
                 .exchange()
                 .expectStatus().isNotFound();
     }

@@ -8,9 +8,11 @@ services:
     environment:
       ORDER_STUB_URI: http://order-stub:8081
       INVENTORY_STUB_URI: http://inventory-stub:8082
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/gateway-dev/protocol/openid-connect/certs
     depends_on:
       - order-stub
       - inventory-stub
+      - keycloak
 
   order-stub:
     build:
@@ -21,3 +23,13 @@ services:
     build:
       context: .
       dockerfile: stubs/inventory-stub/Dockerfile
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro    
