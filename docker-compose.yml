@@ -1,0 +1,23 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ORDER_STUB_URI: http://order-stub:8081
+      INVENTORY_STUB_URI: http://inventory-stub:8082
+    depends_on:
+      - order-stub
+      - inventory-stub
+
+  order-stub:
+    build:
+      context: .
+      dockerfile: stubs/order-stub/Dockerfile
+
+  inventory-stub:
+    build:
+      context: .
+      dockerfile: stubs/inventory-stub/Dockerfile
