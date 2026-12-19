@@ -1,4 +1,10 @@
 services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "no"]
+
   gateway:
     build:
       context: .
@@ -9,7 +15,9 @@ services:
       ORDER_STUB_URI: http://order-stub:8081
       INVENTORY_STUB_URI: http://inventory-stub:8082
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/gateway-dev/protocol/openid-connect/certs
+      SPRING_DATA_REDIS_HOST: redis
     depends_on:
+      - redis
       - order-stub
       - inventory-stub
       - keycloak
@@ -23,6 +31,7 @@ services:
     build:
       context: .
       dockerfile: stubs/inventory-stub/Dockerfile
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     command: start-dev --import-realm
@@ -32,4 +41,4 @@ services:
     ports:
       - "8180:8080"
     volumes:
-      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro    
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro

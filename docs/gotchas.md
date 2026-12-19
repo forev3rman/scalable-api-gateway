@@ -32,6 +32,32 @@ Git's autocrlf can leave CRLF in mvnw, which fails in Alpine with
 Docker Compose's depends_on only waits for container *start*, not
 application *ready*. First curl after `up` may hit 503. Either retry,
 or add a healthcheck with condition: service_healthy.
+
+## 8. Boot 4 renamed the OAuth2 resource-server starter
+`spring-boot-starter-oauth2-resource-server` is deprecated on Boot 4.
+Use `spring-boot-starter-security-oauth2-resource-server`
+(and `...-test` for tests). Versions come from the Boot BOM.
+
+## 9. Spring Security 7 requires lambda DSL
+`.and()` is removed. Use `.authorizeExchange(exchanges -> ...)`,
+`.csrf(csrf -> csrf.disable())`, `.oauth2ResourceServer(oauth2 -> ...)`.
+
+## 10. Use jwk-set-uri, not issuer-uri, for lazy JWKS fetch
+`issuer-uri` calls OIDC discovery at startup and fails if Keycloak isn't up.
+`jwk-set-uri` fetches on first token validation, so the gateway can start
+before Keycloak. Trade-off: issuer validation is not automatic; add a
+JwtValidators.createDefaultWithIssuer(...) when you need it.
+
+## 11. 401 vs 403
+Missing/invalid/expired token -> 401 with WWW-Authenticate: Bearer.
+Valid token but insufficient authority -> 403. Week 2 only requires
+authentication, so a valid token should always get 200.
+
+## 12. Keycloak takes 20-40 seconds to start
+First token request before Keycloak is ready will fail. Wait until the
+token endpoint responds before hitting the gateway.
+
+
 ## Week 2 — JWT Edge Authentication & Test Setup Gotchas
 
 ### 1. HTTP 500 Internal Server Error After Passing JWT Validation (Upstream Service Not Running)

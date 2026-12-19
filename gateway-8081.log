@@ -1,0 +1,37 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-19T00:02:29.780+01:00  INFO 27860 --- [gateway] [           main] dev.kev.gateway.GatewayApplication       : Starting GatewayApplication v0.1.0-SNAPSHOT using Java 21.0.8 with PID 27860 (C:\Users\HP\OneDrive\Documents\GitHub\scalable-api-gateway\gateway\target\gateway-0.1.0-SNAPSHOT.jar started by HP in C:\Users\HP\OneDrive\Documents\GitHub\scalable-api-gateway)
+2026-12-19T00:02:29.792+01:00  INFO 27860 --- [gateway] [           main] dev.kev.gateway.GatewayApplication       : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T00:02:39.521+01:00  INFO 27860 --- [gateway] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-12-19T00:02:39.532+01:00  INFO 27860 --- [gateway] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-12-19T00:02:39.769+01:00  INFO 27860 --- [gateway] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 75 ms. Found 0 Redis repository interfaces.
+2026-12-19T00:02:42.007+01:00  INFO 27860 --- [gateway] [           main] o.s.cloud.context.scope.GenericScope     : BeanFactory id=234f7c69-1311-3c84-a0d5-8f0be6a6c186
+2026-12-19T00:02:54.968+01:00  WARN 27860 --- [gateway] [           main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: routes
+2026-12-19T00:02:55.619+01:00  WARN 27860 --- [gateway] [           main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: predicates
+2026-12-19T00:02:55.624+01:00  WARN 27860 --- [gateway] [           main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: filters
+2026-12-19T00:02:56.035+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [After]
+2026-12-19T00:02:56.039+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Before]
+2026-12-19T00:02:56.040+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Between]
+2026-12-19T00:02:56.042+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Cookie]
+2026-12-19T00:02:56.044+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Header]
+2026-12-19T00:02:56.045+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Host]
+2026-12-19T00:02:56.046+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Method]
+2026-12-19T00:02:56.048+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Path]
+2026-12-19T00:02:56.050+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Query]
+2026-12-19T00:02:56.051+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [ReadBody]
+2026-12-19T00:02:56.051+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [RemoteAddr]
+2026-12-19T00:02:56.053+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Version]
+2026-12-19T00:02:56.054+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [XForwardedRemoteAddr]
+2026-12-19T00:02:56.057+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Weight]
+2026-12-19T00:02:56.059+01:00  INFO 27860 --- [gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [CloudFoundryRouteService]
+2026-12-19T00:02:58.069+01:00  INFO 27860 --- [gateway] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-19T00:03:01.306+01:00  INFO 27860 --- [gateway] [           main] o.s.boot.reactor.netty.NettyWebServer    : Netty started on port 8081 (http)
+2026-12-19T00:03:04.003+01:00  INFO 27860 --- [gateway] [           main] dev.kev.gateway.GatewayApplication       : Started GatewayApplication in 36.907 seconds (process running for 40.648)
