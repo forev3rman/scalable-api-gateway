@@ -57,7 +57,34 @@ authentication, so a valid token should always get 200.
 First token request before Keycloak is ready will fail. Wait until the
 token endpoint responds before hitting the gateway.
 
+#### 13. `RequestRateLimiter` cannot use shortcut notation
+Spring Cloud Gateway's `RequestRateLimiter` filter does not support compact shortcut syntax (e.g., `RequestRateLimiter=2, 2, #{@resolver}`). Configure it explicitly with `name: RequestRateLimiter` and `args:` (`redis-rate-limiter.replenishRate`, `redis-rate-limiter.burstCapacity`, `key-resolver`).
+### Distributed Rate Limiter Proof (Week 3, Step 7)
 
+| replicas | burstCapacity | 200 count | 429 count | expected max 200 | notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 20 | 20 | 0 | 20 | Baseline single-replica burst |
+| 2 | 20 | 40 | 20 | 20 *(shared counter)* | 60-request two-replica burst (`8080` & `8081`); `X-RateLimit-Remaining` decremented `19` -> `18` across replicas; `replenishRate=10` accounts for `200`s above `20` during multi-second execution |
+
+#### 14. `KeyResolver` must return a non-empty `Mono<String>`
+If a custom `KeyResolver` emits an empty `Mono`, the rate limiter can fail or deny requests unexpectedly. Always derive a deterministic key (such as JWT subject/client or remote address) and fall back to a non-empty value like `"unknown"`.
+
+#### 15. Two-replica testing is the real distributed proof — and account for token refill
+Scaling with `docker compose up -d --scale gateway=2` fails if `docker-compose.yml` binds a static host port (`8080:8080`); run the second replica on a separate port (e.g., `8081:8080`) on the same Compose network pointing to Redis. In our 60-request burst across `8080` and `8081` (`burstCapacity=20`, `replenishRate=10`), we observed **40 `200`s and 20 `429`s** and verified `X-RateLimit-Remaining` dropping from `19` to `18` across ports — proving a shared Redis counter, while showing that refill during multi-second bursts pushes `200`s above the instantaneous `20`-token burst cap.
+## 16. Resilience4j starter: reactive vs MVC
+Gateway is WebFlux. Use `spring-cloud-starter-circuitbreaker-reactor-resilience4j`. The non-reactive `spring-cloud-starter-circuitbreaker-resilience4j` is for MVC and will not wire the Gateway filter — symptom is "No bean of type ReactiveCircuitBreakerFactory".
+
+## 17. statusCodes is required for HTTP-level failures
+CircuitBreaker only records exceptions by default. A 503 from the upstream is a "successful" exchange from the breaker's view unless you list it: `statusCodes: "500,503"` (or `500,502,503`). Without this, the circuit never opens on upstream 5xx.
+
+## 18. TimeLimiter default 1000 ms overrides route timeouts
+The CircuitBreaker filter injects a 1000 ms TimeLimiter into the bound Resilience4j instance. It sits outside the route's response-timeout and fires first. Fix: set `timeoutDuration` on the filter args AND configure `resilience4j.timelimiter.*`. Priority: TimeLimiter > route response-timeout > circuit-breaker slow-call stats.
+
+## 19. fallbackUri only supports forward: scheme
+`forward:/fallback/orders` is the supported form. External rerouting needs a second route with a matching Path predicate.
+
+## 20. Fallback should return an error status
+Return 503, not 200, from the fallback controller. A 200 fallback hides the outage from clients and from downstream retry logic.
 ## Week 2 — JWT Edge Authentication & Test Setup Gotchas
 
 ### 1. HTTP 500 Internal Server Error After Passing JWT Validation (Upstream Service Not Running)
@@ -84,3 +111,28 @@ token endpoint responds before hitting the gateway.
 - **Symptom:** After switching to `@Autowired WebTestClient client`, Spring failed to load the `ApplicationContext` with `No qualifying bean of type 'org.springframework.test.web.reactive.server.WebTestClient' available`.
 - **Root Cause:** Spring Boot 4 modularized test auto-configurations; `WebTestClient` auto-configuration requires the WebFlux test starter (`spring-boot-starter-webflux-test`) and `@AutoConfigureWebTestClient` on `@SpringBootTest` classes.
 - **Fix:** Added `spring-boot-starter-webflux-test` (`<scope>test</scope>`) to `gateway/pom.xml` and annotated `RoutingIT` with `@AutoConfigureWebTestClient` (`org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient`).
+
+
+**Week 3**
+Distributed rate limiting with Redis
+- **`unauthorized_client` on Keycloak token requests:** Using a `password` grant or a placeholder `client_secret` returns `Invalid client or Invalid client credentials`. Check `realm-export.json` for the exact `clientId` and `secret` (e.g., `gateway-client` / `gateway-secret` in `gateway-dev`), and use `grant_type=client_credentials` when confidential-client auth is configured.
+- **Token refill skews multi-second burst tests:** A sequential PowerShell `curl.exe` loop (or `Start-Job` with spawn overhead) can let `RedisRateLimiter` refill tokens mid-run (`replenishRate=10`, `burstCapacity=20`), turning a shared-counter test into `30/30` `200`s or `50/10` / `40/20` splits. Always verify shared state directly with `X-RateLimit-Remaining` across ports (e.g., `19` on `8080` -> `18` on `8081`) and log wall-clock elapsed time alongside the counts.
+- **Stale or expired tokens in parallel PowerShell bursts:** If parallel jobs return mostly `401`s (such as `57` `401`s and `3` `200`s), refresh `$TOKEN` immediately before the burst and ensure every worker receives the non-empty bearer token.
+- **Empty `redis-cli KEYS "*request_rate_limiter*"` output:** No keys matching that wildcard does not always mean the limiter is disconnected. Buckets can expire, reset, use a different prefix/key format, or be empty between bursts—confirm with `X-RateLimit-Remaining` headers and `DBSIZE` first.
+- **`redis-cli MONITOR` printing only `OK`:** `MONITOR` is a live command stream, not a point-in-time status check. Seeing `OK` with no lines means it is waiting; send requests from a second terminal to observe Redis traffic, then stop with `Ctrl+C`.
+
+##week4
+## PowerShell truncates nested actuator objects in default tables
+`/actuator/circuitbreakers` can display `@{inventoryServiceCB=; orderServiceCB=}` when formatted with PowerShell's default table output. Pipe through `Select-Object -ExpandProperty circuitBreakers | Format-List *` or inspect raw JSON to see state and metrics.
+
+## 22. HttpStatus uses value(), not code()
+In Spring's `org.springframework.http.HttpStatus`, integer status codes are read with `.value()`. Calling `.code()` in Reactor Netty handlers fails to compile.
+
+## 23. RANDOM_PORT tests need explicit WebTestClient binding
+`@SpringBootTest(webEnvironment = RANDOM_PORT)` does not auto-register a `WebTestClient` bean for live Netty tests. Inject `@LocalServerPort` and bind via `WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build()`.
+
+## 24. Stale Docker Compose images mask route and fallback fixes
+If `gateway-1` is not rebuilt after YAML or `FallbackController` edits, requests can still hit old behavior (including unexpected `404`s). Rebuild with `docker compose up -d --build gateway` (and pull base images first after a crash).
+
+## 25. HALF_OPEN probes can reopen the breaker on a single failure
+With `permitted-number-of-calls-in-half-open-state: 2`, a failed or cold-start probe after restarting an upstream stub can trip the circuit back to `OPEN`. Wait past `wait-duration-in-open-state` once healthy and re-verify `state=CLOSED`.
