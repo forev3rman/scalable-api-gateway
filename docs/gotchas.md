@@ -85,6 +85,32 @@ The CircuitBreaker filter injects a 1000 ms TimeLimiter into the bound Resilienc
 
 ## 20. Fallback should return an error status
 Return 503, not 200, from the fallback controller. A 200 fallback hides the outage from clients and from downstream retry logic.
+
+## 21. Gateway metrics are OFF by default on 5.x
+`spring.cloud.gateway.server.webflux.metrics.enabled` defaults to `false`.
+Set it to `true` or `spring_cloud_gateway_requests_seconds_*` will not
+appear in /actuator/prometheus — with no startup warning.
+
+## 22. Gateway 5.0+ requires spring-boot-micrometer-tracing for metrics
+GatewayMetricsAutoConfiguration is guarded by
+@ConditionalOnClass(MicrometerTracingAutoConfiguration.class).
+Without `org.springframework.boot:spring-boot-micrometer-tracing` on the
+classpath, all gateway metrics silently disappear. You do not need to
+configure tracing — the dependency only needs to be present.
+This is a known issue: spring-cloud-gateway#4006.
+
+## 23. GlobalFilter for outcome metrics must be LOWEST_PRECEDENCE
+A filter that counts 429/503 outcomes must run outside the
+RequestRateLimiter and CircuitBreaker filters, otherwise it observes the
+pre-filter status and never sees a rejection. Use
+Ordered.LOWEST_PRECEDENCE and record in doFinally, not then.
+
+## 24. micrometer-registry-prometheus exposes /actuator/prometheus
+Add the dependency and expose the endpoint via
+management.endpoints.web.exposure.include. No extra configuration needed
+for basic JVM + HTTP metrics.
+
+
 ## Week 2 — JWT Edge Authentication & Test Setup Gotchas
 
 ### 1. HTTP 500 Internal Server Error After Passing JWT Validation (Upstream Service Not Running)
@@ -136,3 +162,30 @@ If `gateway-1` is not rebuilt after YAML or `FallbackController` edits, requests
 
 ## 25. HALF_OPEN probes can reopen the breaker on a single failure
 With `permitted-number-of-calls-in-half-open-state: 2`, a failed or cold-start probe after restarting an upstream stub can trip the circuit back to `OPEN`. Wait past `wait-duration-in-open-state` once healthy and re-verify `state=CLOSED`.
+
+## week 5
+
+## . Unauthenticated scrapes to `/actuator/prometheus` return `401 Unauthorized`
+- **Symptom:** Piping `curl.exe -s http://localhost:8080/actuator/prometheus` into `Select-String` returned blank output; inspecting headers showed `HTTP/1.1 401 Unauthorized` with `WWW-Authenticate: Bearer`.
+- **Cause:** Actuator endpoints are protected by the gateway's OAuth2 resource server configuration, so unauthenticated requests never reach the Prometheus exporter.
+- **Fix:** Pass `-H "Authorization: Bearer $TOKEN"` when scraping `/actuator/prometheus` (or explicitly permit/protect the scrape path per your security policy).
+
+### . Missing `gateway_outcome_total` despite `spring_cloud_gateway_requests_seconds_count`
+- **Symptom:** Built-in `spring_cloud_gateway_requests_seconds_count` lines (`200`, `503`) appeared, but `gateway_outcome_total` and `429` lines were absent.
+- **Cause:** No `429` burst had been triggered yet, and the running `gateway` container image was stale before rebuilding `OutcomeMetricsFilter`.
+- **Fix:** Confirm `OutcomeMetricsFilter` is compiled into the image via `docker compose up -d --build gateway`, then generate `503` fallback (and parallel `429` burst) traffic before scraping.
+
+### . Connection refused (`000`) immediately after `docker compose up -d --build gateway`
+- **Symptom:** `curl` reported `000 000 000` right after rebuilding `gateway`.
+- **Cause:** Spring Boot was still booting (roughly 40 seconds to `Started GatewayApplication` in the container).
+- **Fix:** Verify container health with `docker compose ps gateway` and `docker compose logs --tail=60 gateway`, then retry once Netty is listening on port `8080`.
+
+### . Stale/expired `$TOKEN` causes `401` mid-verification
+- **Symptom:** Previously working calls to `/api/orders/abc-123` returned `401 401 401` after rebuild/outage steps.
+- **Cause:** The Keycloak client-credentials access token expired or was not present in the current shell context.
+- **Fix:** Refresh `$TOKEN` from `/realms/gateway-dev/protocol/openid-connect/token` and check `$TOKEN.Length` before running traffic and scrape checks.
+
+### . `OutcomeMetricsFilter` records `routeId="unknown"` on fallback/error responses
+- **Symptom:** `gateway_outcome_total{application="gateway",outcome="fallback",routeId="unknown"} 1.0`.
+- **Cause:** Reading only `ServerWebExchangeUtils.GATEWAY_PREDICATE_ROUTE_ATTR` inside `doFinally` can return `null` or lose the route after `forward:/fallback/...` dispatch.
+- **Fix:** Resolve `Route` from `GATEWAY_ROUTE_ATTR` first (falling back to `GATEWAY_PREDICATE_ROUTE_ATTR`), cache the resolved `routeId` on the exchange before `chain.filter(exchange)`, and rebuild `gateway`. Verified as `routeId="order-route"`.

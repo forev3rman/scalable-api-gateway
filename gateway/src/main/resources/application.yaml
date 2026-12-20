@@ -12,6 +12,9 @@ spring:
     gateway:
       server:
         webflux:
+          metrics:
+            enabled: true
+            prefix: spring.cloud.gateway
           routes:
             - id: order-route
               uri: ${ORDER_STUB_URI:http://localhost:8081}
@@ -78,7 +81,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,circuitbreakers
+        include: health,info,circuitbreakers,prometheus,metrics
   endpoint:
+    prometheus:
+      enabled: true
     health:
       show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
