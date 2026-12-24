@@ -1,0 +1,48 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gateway.fullname" . }}
+  labels:
+    app: {{ include "gateway.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "gateway.fullname" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "gateway.fullname" . }}
+    spec:
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ORDER_STUB_URI
+              value: {{ .Values.env.orderStubUri | quote }}
+            - name: INVENTORY_STUB_URI
+              value: {{ .Values.env.inventoryStubUri | quote }}
+            - name: KEYCLOAK_JWK_SET_URI
+              value: {{ .Values.env.keycloakJwkSetUri | quote }}
+            - name: SPRING_DATA_REDIS_HOST
+              value: {{ .Values.env.redisHost | quote }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 40
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

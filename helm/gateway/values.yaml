@@ -1,0 +1,36 @@
+replicaCount: 2
+
+image:
+  repository: deadman5/gateway
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: true
+  className: traefik
+  host: gateway.127.0.0.1.nip.io
+  tls: false
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 60
+
+env:
+  orderStubUri: http://order-stub:8081
+  inventoryStubUri: http://inventory-stub:8082
+  keycloakJwkSetUri: http://keycloak:8080/realms/gateway-dev/protocol/openid-connect/certs
+  redisHost: redis
