@@ -163,6 +163,18 @@ If `gateway-1` is not rebuilt after YAML or `FallbackController` edits, requests
 ## 25. HALF_OPEN probes can reopen the breaker on a single failure
 With `permitted-number-of-calls-in-half-open-state: 2`, a failed or cold-start probe after restarting an upstream stub can trip the circuit back to `OPEN`. Wait past `wait-duration-in-open-state` once healthy and re-verify `state=CLOSED`.
 
+## 25. Spring Boot exposes /health/liveness and /health/readiness automatically on Kubernetes
+No `management.endpoint.health.probes.enabled` needed. Paths are `/actuator/health/liveness` and `/actuator/health/readiness`. Set `initialDelaySeconds` higher on liveness than readiness—and account for cold-start time (~30–40s) so pods don't log transient `Unhealthy` readiness warnings before Netty binds.
+
+## 26. Traefik ingress on k3s uses ingressClassName: traefik
+k3s ships Traefik as the default controller. Specifying `nginx` breaks Ingress with no error at apply time—just a missing address and 404s.
+
+## 27. ArgoCD selfHeal reverts manual kubectl changes
+`kubectl scale` / `kubectl edit` on an ArgoCD-managed resource will be overwritten on the next sync. That is the intended GitOps behaviour—if you need a temporary scale, change `values.yaml` and commit (or note pod counts in load-test runs).
+
+## 28. Gatling 3.15 Maven plugin uses `-Dgatling.simulationClass`
+In `gatling-maven-plugin` 4.21.7, pass `-Dgatling.simulationClass=gatling.OrderGatewaySimulation` (quoted in PowerShell as `"-Dgatling.simulationClass=gatling.OrderGatewaySimulation"`). Also ensure source files are UTF-8 without BOM so `javac` doesn't fail on `package`.
+
 ## week 5
 
 ## . Unauthenticated scrapes to `/actuator/prometheus` return `401 Unauthorized`
@@ -189,3 +201,23 @@ With `permitted-number-of-calls-in-half-open-state: 2`, a failed or cold-start p
 - **Symptom:** `gateway_outcome_total{application="gateway",outcome="fallback",routeId="unknown"} 1.0`.
 - **Cause:** Reading only `ServerWebExchangeUtils.GATEWAY_PREDICATE_ROUTE_ATTR` inside `doFinally` can return `null` or lose the route after `forward:/fallback/...` dispatch.
 - **Fix:** Resolve `Route` from `GATEWAY_ROUTE_ATTR` first (falling back to `GATEWAY_PREDICATE_ROUTE_ATTR`), cache the resolved `routeId` on the exchange before `chain.filter(exchange)`, and rebuild `gateway`. Verified as `routeId="order-route"`.
+## week 6 last week load testing and the like
+### 25. PowerShell `Set-Content -Encoding utf8` breaks `javac` with `\ufeff` (UTF-8 BOM)
+* **Symptom:** `maven-compiler-plugin` fails on `OrderGatewaySimulation.java:[1,1] illegal character: '\ufeff'`.
+* **Cause:** Windows PowerShell 5.1 writes a UTF-8 Byte Order Mark by default when using `Set-Content -Encoding utf8`.
+* **Fix:** Write Java/XML files without a BOM using `[System.IO.File]::WriteAllText($path, $content, (New-Object System.Text.UTF8Encoding($false)))`. Verify the first three bytes are not `EF BB BF`.
+
+### 26. `gatling-maven-plugin` 4.21.7 requires `-Dgatling.simulationClass` (and quoting in PowerShell)
+* **Symptom:** `Unknown lifecycle phase ".simulationClass=gatling.OrderGatewaySimulation"`.
+* **Cause:** Using `-DsimulationClass` instead of `-Dgatling.simulationClass`, or PowerShell splitting the unquoted `-D` property.
+* **Fix:** Pass `"-Dgatling.simulationClass=gatling.OrderGatewaySimulation"` quoted in PowerShell, or configure `<simulationClass>` inside `gatling/pom.xml` and run `.\mvnw.cmd -f gatling\pom.xml gatling:test`.
+
+### 27. Readiness probe fires before Spring Boot finishes binding port 8080
+* **Symptom:** `Warning Unhealthy ... Readiness probe failed: connect: connection refused` during startup, even though pods become `1/1 Running` shortly after.
+* **Cause:** `GatewayApplication` took ~37s to start on local Kubernetes, while `readinessProbe.initialDelaySeconds` is `20s`.
+* **Fix:** Increase `readinessProbe.initialDelaySeconds` to `40` (or add a `startupProbe`) in `helm/gateway/templates/deployment.yaml`.
+
+### 28. ArgoCD `selfHeal: true` reverts manual `kubectl scale` during load tests
+* **Symptom:** Running `kubectl -n gateway scale deployment gateway-gateway --replicas=1` or `4` drifts back to the Helm/Git desired count or HPA `minReplicas` (`2`).
+* **Cause:** ArgoCD continuously reconciles the Deployment against Git when `selfHeal: true` is enabled.
+* **Fix:** Either pause auto-sync temporarily during load-test sweeps, or drive replica changes through Git commits / `values.yaml`. Always log `kubectl -n gateway get pods` alongside each Gatling report.
